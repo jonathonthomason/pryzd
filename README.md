@@ -1,4 +1,22 @@
-# React + TypeScript + Vite
+# MQI Demo
+
+This repo inherits the JT7 product dev-environment template contract from:
+- `platform-core/specifications/product-dev-environment-template-spec.md`
+- `platform-core/templates/dev-environment/vite-react-typescript/package.json.template.json`
+
+It also inherits the JT7 frontend base from:
+- `platform-core/specifications/frontend-stack-base-spec.md`
+- `platform-core/specifications/design-token-contract-spec.md`
+- `platform-core/templates/frontend-stack/react-typescript-carbon/`
+
+Standard local commands:
+- `npm run dev`
+- `npm run test`
+- `npm run build`
+- `npm run preview`
+
+## Tooling baseline
+React + TypeScript + Vite
 
 This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
 

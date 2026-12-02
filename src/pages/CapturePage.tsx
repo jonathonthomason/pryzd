@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { WorkflowProgress } from '../components/WorkflowProgress'
 
-type CaptureState = 'empty' | 'parsing' | 'partial' | 'blocker' | 'ready'
+type CaptureState = 'empty' | 'parsing' | 'message' | 'partial' | 'blocker' | 'ready'
+type SourceMode = 'files' | 'message'
 
 type CaptureCard = readonly [string, string, string?]
 
@@ -21,6 +22,19 @@ type EvidenceItem = {
   status: 'good' | 'warn'
 }
 
+type MissingField = {
+  label: string
+  reason: string
+  action: string
+}
+
+type MessageSource = {
+  channel: string
+  sender: string
+  receivedAt: string
+  body: string[]
+}
+
 type ReviewFieldKey = 'material' | 'finish' | 'quantity' | 'leadTime' | 'packagingRequirement' | 'toleranceNotes'
 
 type ReviewField = {
@@ -33,6 +47,8 @@ type ReviewField = {
 type CaptureConfig = {
   label: string
   upload: 'empty' | 'parsing' | 'loaded'
+  sourceMode: SourceMode
+  sourceLabel: string
   hints: boolean
   readiness: string
   detected: string
@@ -47,6 +63,8 @@ type CaptureConfig = {
   extractedSignals: ExtractedSignal[]
   evidence: EvidenceItem[]
   findings: string[]
+  missingFields: MissingField[]
+  rawMessage: MessageSource | null
 }
 
 const emptySignals: ExtractedSignal[] = [
@@ -58,10 +76,41 @@ const emptySignals: ExtractedSignal[] = [
   { label: 'Tolerance Notes', value: 'Not detected', status: 'warn' },
 ]
 
+const messageSource: MessageSource = {
+  channel: 'Inbound message',
+  sender: 'Sales / customer thread',
+  receivedAt: 'Today · 11:37 AM',
+  body: [
+    'Need quote support for 2,500 units of the aluminum housing.',
+    'Black anodize is preferred. If the primary finish path is tight, tell me whether an approved alternate keeps schedule intact.',
+    'We need a fast read on readiness, pricing confidence, and anything missing before we commit.',
+  ],
+}
+
+const messageMissingFields: MissingField[] = [
+  {
+    label: 'Lead time commitment',
+    reason: 'The message signals urgency but does not explicitly confirm the promised ship window.',
+    action: 'Confirm the target lead time before production-readiness analysis.',
+  },
+  {
+    label: 'Packaging requirement',
+    reason: 'The message implies downstream handling sensitivity but does not define the final packaging rule.',
+    action: 'Confirm packaging / labeling expectations before quote recommendation.',
+  },
+  {
+    label: 'Attachment completeness',
+    reason: 'The message references the part context but does not itself include the drawing revision or tolerance package.',
+    action: 'Request or attach the governing source docs if they are required for final confidence.',
+  },
+]
+
 const states: Record<CaptureState, CaptureConfig> = {
   empty: {
     label: 'Empty',
     upload: 'empty',
+    sourceMode: 'files',
+    sourceLabel: 'No source',
     hints: false,
     readiness: 'Not ready for review',
     detected: '0/7 required decision signals detected',
@@ -76,10 +125,14 @@ const states: Record<CaptureState, CaptureConfig> = {
     extractedSignals: emptySignals,
     evidence: [],
     findings: [],
+    missingFields: [],
+    rawMessage: null,
   },
   parsing: {
     label: 'Parsing',
     upload: 'parsing',
+    sourceMode: 'files',
+    sourceLabel: 'Processing',
     hints: false,
     readiness: 'Preparing review',
     detected: '3/7 required decision signals detected',
@@ -104,10 +157,54 @@ const states: Record<CaptureState, CaptureConfig> = {
       { label: 'Finish', value: 'Black Anodize', source: 'finish-spec.pdf', section: 'Section 2.1', confidence: '94%', status: 'good' },
     ],
     findings: ['Tolerance-sensitive sealing surface', 'Cosmetic finish requirement'],
+    missingFields: [],
+    rawMessage: null,
+  },
+  message: {
+    label: 'Message intake',
+    upload: 'loaded',
+    sourceMode: 'message',
+    sourceLabel: 'Inbound message',
+    hints: true,
+    readiness: 'Ready for review',
+    detected: '4/7 required decision signals detected',
+    extractionConfidence: '81%',
+    blockers: '0',
+    captured: ['Captured', 'Message imported and normalized', 'good'],
+    structured: ['Partial review', 'The message produced a draft requirements set with explicit gaps.', 'warn'],
+    blocker: null,
+    warn: ['Needs review', 'Lead time, packaging, and source completeness still need operator confirmation.'],
+    trace: 'Inbound message parsed → requirements extracted → missing fields isolated → evidence tied to message body.',
+    reviewEnabled: false,
+    extractedSignals: [
+      { label: 'Material', value: 'Aluminum housing', status: 'good' },
+      { label: 'Finish', value: 'Black anodize preferred', status: 'good' },
+      { label: 'Qty', value: '2,500', status: 'good' },
+      { label: 'Lead Time', value: 'Not detected', status: 'warn' },
+      { label: 'Packaging Requirement', value: 'Not detected', status: 'warn' },
+      { label: 'Tolerance Notes', value: 'Readiness + confidence requested', status: 'good' },
+    ],
+    evidence: [
+      { label: 'Quantity', value: '2,500 units', source: 'Inbound message', section: 'Message line 1', confidence: '98%', status: 'good' },
+      { label: 'Material context', value: 'Aluminum housing', source: 'Inbound message', section: 'Message line 1', confidence: '84%', status: 'good' },
+      { label: 'Finish preference', value: 'Black anodize preferred', source: 'Inbound message', section: 'Message line 2', confidence: '95%', status: 'good' },
+      { label: 'Commercial request', value: 'Readiness, pricing confidence, and missing items', source: 'Inbound message', section: 'Message line 3', confidence: '92%', status: 'good' },
+      { label: 'Lead time', value: 'Urgency implied but no explicit ship commitment stated', source: 'Inbound message', section: 'Across message', confidence: '56%', status: 'warn' },
+      { label: 'Packaging requirement', value: 'No direct packaging instruction present', source: 'Inbound message', section: 'Across message', confidence: '34%', status: 'warn' },
+    ],
+    findings: [
+      'Message contains enough signal to create a draft requirements record.',
+      'Alternate-finish handling should stay a human-confirmed commercial assumption.',
+      'Prototype should explicitly separate extracted facts from inferred urgency.',
+    ],
+    missingFields: messageMissingFields,
+    rawMessage: messageSource,
   },
   partial: {
     label: 'Partial autofill',
     upload: 'loaded',
+    sourceMode: 'files',
+    sourceLabel: 'Source files',
     hints: true,
     readiness: 'Ready for review',
     detected: '5/7 required decision signals detected',
@@ -134,10 +231,14 @@ const states: Record<CaptureState, CaptureConfig> = {
       { label: 'Packaging Requirement', value: 'Reseller-label-ready', source: 'customer-email.msg', section: 'Packaging notes', confidence: '61%', status: 'warn' },
     ],
     findings: ['Tolerance-sensitive sealing surface', 'Cosmetic finish requirement', 'Potential alternate anodize path'],
+    missingFields: [],
+    rawMessage: null,
   },
   blocker: {
     label: 'Validation blocker',
     upload: 'loaded',
+    sourceMode: 'files',
+    sourceLabel: 'Source files',
     hints: true,
     readiness: 'Ready for review',
     detected: '6/7 required decision signals detected',
@@ -165,10 +266,14 @@ const states: Record<CaptureState, CaptureConfig> = {
       { label: 'Packaging Requirement', value: 'Reseller-label-ready', source: 'customer-email.msg', section: 'Packaging notes', confidence: '82%', status: 'good' },
     ],
     findings: ['Tolerance-sensitive sealing surface', 'Cosmetic finish requirement', 'Potential alternate anodize path'],
+    missingFields: [],
+    rawMessage: null,
   },
   ready: {
     label: 'Ready',
     upload: 'loaded',
+    sourceMode: 'files',
+    sourceLabel: 'Source files',
     hints: true,
     readiness: 'Ready for review',
     detected: '7/7 required decision signals detected',
@@ -196,6 +301,8 @@ const states: Record<CaptureState, CaptureConfig> = {
       { label: 'Packaging Requirement', value: 'Reseller-label-ready', source: 'customer-email.msg', section: 'Packaging notes', confidence: '82%', status: 'good' },
     ],
     findings: ['Tolerance-sensitive sealing surface', 'Cosmetic finish requirement', 'Potential alternate anodize path'],
+    missingFields: [],
+    rawMessage: null,
   },
 }
 
@@ -210,7 +317,14 @@ const reviewFields: ReviewField[] = [
 
 function normalizeSignalValue(value: string) {
   const lowered = value.toLowerCase()
-  if (lowered.includes('not detected') || lowered.includes('waiting for source material') || lowered.includes('low confidence')) return ''
+  if (
+    lowered.includes('not detected') ||
+    lowered.includes('waiting for source material') ||
+    lowered.includes('low confidence')
+  ) {
+    return ''
+  }
+
   return value.replace(/-day fit/i, ' days')
 }
 
@@ -270,6 +384,11 @@ export function CapturePage() {
     setReviewValues((current) => ({ ...current, [key]: value }))
   }
 
+  const sourceMaterialTitle = state.sourceMode === 'message' ? 'Message intake' : 'Source material'
+  const reviewSummary = state.sourceMode === 'message'
+    ? 'The system extracted what it could from the inbound message. Complete anything missing and correct any inferred value before moving to confirm.'
+    : 'Complete anything the upload missed and correct any value before moving to confirm.'
+
   return (
     <>
       <div className="topbar">
@@ -284,7 +403,7 @@ export function CapturePage() {
         <WorkflowProgress label="Capture" />
 
         <h1>RFQ intake</h1>
-        <div className="intro">Start with source material. Extract the request, inspect the evidence, and surface anything that could weaken quote confidence downstream.</div>
+        <div className="intro">Start with source material or an inbound message. Extract the request, inspect the evidence, and surface anything that could weaken quote confidence downstream.</div>
 
         <div className="state-toolbar">
           <span className="toolbar-label">Capture states</span>
@@ -303,16 +422,17 @@ export function CapturePage() {
         <div className="layout">
           <section className="panel">
             <div className="panel-header">
-              <div className="panel-title">Source material</div>
+              <div className="panel-title">{sourceMaterialTitle}</div>
             </div>
             <div className="panel-body capture-panel-body">
               <div className={uploadClassName}>
                 {state.upload === 'empty' ? (
                   <div>
-                    <div className="upload-title">Drop files to start extraction</div>
-                    <div className="upload-sub">Drawings, specs, PDFs, spreadsheets, or email notes.</div>
+                    <div className="upload-title">Drop files or start from a message</div>
+                    <div className="upload-sub">Drawings, specs, PDFs, spreadsheets, email notes, or a plain inbound message.</div>
                     <div className="upload-actions">
                       <button className="btn primary" type="button" onClick={() => runImportFlow('partial')}>Import files</button>
+                      <button className="btn secondary" type="button" onClick={() => runImportFlow('message')}>Use inbound message</button>
                       <button className="btn secondary" type="button">Paste email</button>
                     </div>
                   </div>
@@ -320,16 +440,32 @@ export function CapturePage() {
 
                 {state.upload === 'loaded' ? (
                   <div>
-                    <div className="upload-title">Source material imported</div>
-                    <div className="upload-sub">The system extracted high-signal fields and linked them back to source evidence.</div>
+                    <div className="upload-title">{state.sourceMode === 'message' ? 'Inbound message imported' : 'Source material imported'}</div>
+                    <div className="upload-sub">{state.sourceMode === 'message'
+                      ? 'The system extracted draft requirements from a plain message, tied them to the raw text, and surfaced what still needs confirmation.'
+                      : 'The system extracted high-signal fields and linked them back to source evidence.'}</div>
                     <div className="upload-actions">
-                      <button className="btn primary" type="button" onClick={() => runImportFlow('ready')}>Import more files</button>
-                      <button className="btn secondary" type="button" onClick={() => runImportFlow('partial')}>Replace files</button>
+                      <button className="btn primary" type="button" onClick={() => runImportFlow(state.sourceMode === 'message' ? 'message' : 'ready')}>
+                        {state.sourceMode === 'message' ? 'Re-parse message' : 'Import more files'}
+                      </button>
+                      <button className="btn secondary" type="button" onClick={() => runImportFlow(state.sourceMode === 'message' ? 'partial' : 'partial')}>
+                        {state.sourceMode === 'message' ? 'Switch to file package' : 'Replace files'}
+                      </button>
                     </div>
                     <div className="filechips">
-                      <span className="chip">housing-rev-b.step</span>
-                      <span className="chip">finish-spec.pdf</span>
-                      <span className="chip">tolerance-notes.xlsx</span>
+                      {state.sourceMode === 'message' ? (
+                        <>
+                          <span className="chip">telegram message</span>
+                          <span className="chip">message-derived requirements</span>
+                          <span className="chip">audit trace preserved</span>
+                        </>
+                      ) : (
+                        <>
+                          <span className="chip">housing-rev-b.step</span>
+                          <span className="chip">finish-spec.pdf</span>
+                          <span className="chip">tolerance-notes.xlsx</span>
+                        </>
+                      )}
                     </div>
                   </div>
                 ) : null}
@@ -353,6 +489,24 @@ export function CapturePage() {
                 <div className="metric"><span className="k">Overall extraction confidence</span><div className="v">{state.extractionConfidence}</div></div>
                 <div className="metric"><span className="k">Blockers</span><div className="v">{state.blockers}</div></div>
               </div>
+
+              {state.rawMessage ? (
+                <div className="capture-section-card">
+                  <div className="capture-section-title">Raw inbound message</div>
+                  <div className="message-preview-card">
+                    <div className="message-preview-meta">
+                      <span>{state.rawMessage.channel}</span>
+                      <span>{state.rawMessage.sender}</span>
+                      <span>{state.rawMessage.receivedAt}</span>
+                    </div>
+                    <div className="message-preview-body">
+                      {state.rawMessage.body.map((line) => (
+                        <p key={line}>{line}</p>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              ) : null}
 
               <div className="capture-intelligence-grid">
                 <div className="capture-section-card">
@@ -381,7 +535,7 @@ export function CapturePage() {
 
               <div className="capture-section-card">
                 <div className="capture-section-title">Review and correct extracted fields</div>
-                <div className="capture-review-summary">Complete anything the upload missed and correct any value before moving to confirm.</div>
+                <div className="capture-review-summary">{reviewSummary}</div>
                 <div className="capture-review-grid">
                   {reviewFields.map((field) => {
                     const empty = !reviewValues[field.key].trim()
@@ -401,11 +555,26 @@ export function CapturePage() {
                 </div>
               </div>
 
+              {state.missingFields.length ? (
+                <div className="capture-section-card">
+                  <div className="capture-section-title">Missing information / operator follow-up</div>
+                  <div className="missing-info-grid">
+                    {state.missingFields.map((item) => (
+                      <div key={item.label} className="missing-info-card">
+                        <strong>{item.label}</strong>
+                        <p>{item.reason}</p>
+                        <div className="missing-info-action">Next: {item.action}</div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
+
               <div className="capture-section-card">
                 <div className="capture-section-title">Document evidence</div>
                 <div className="evidence-grid">
                   {state.evidence.length ? state.evidence.map((item) => (
-                    <div key={item.label} className={`evidence-card ${item.status}`}>
+                    <div key={`${item.label}-${item.section}`} className={`evidence-card ${item.status}`}>
                       <div className="evidence-head">
                         <strong>{item.label}</strong>
                         <span className={`evidence-confidence ${item.status}`}>Confidence: {item.confidence}</span>
@@ -420,7 +589,7 @@ export function CapturePage() {
 
               <div className="actions">
                 <Link className="btn primary" style={{ pointerEvents: reviewEnabled ? 'auto' : 'none', opacity: reviewEnabled ? '1' : '.45' }} to="/confirm">Move to requirements review</Link>
-                <button className="btn secondary" type="button" onClick={() => applyView(state.upload === 'loaded' ? 'partial' : 'empty')}>Reset current state</button>
+                <button className="btn secondary" type="button" onClick={() => applyView(state.upload === 'loaded' ? (state.sourceMode === 'message' ? 'message' : 'partial') : 'empty')}>Reset current state</button>
                 <Link className="btn ghost" to="/">Back</Link>
               </div>
             </div>

@@ -71,6 +71,7 @@ export function CustomerQuotePage() {
   const quoteConfig = states[quoteState]
   const recommendation = scenarioRecommendations[scenario]
   const alternateScenario = scenario === 'balanced' ? scenarioRecommendations.schedule : scenarioRecommendations.balanced
+  const depositAmountUsd = Math.round(orderSummary.costBasisUsd * (orderSummary.depositRatePct / 100))
 
   return (
     <>
@@ -141,6 +142,20 @@ export function CustomerQuotePage() {
               <div className="card"><span className="k">Recommended path</span><span>{quoteConfig.recommendation}: {recommendation.posture}</span></div>
               <div className="card"><span className="k">Commercial note</span><span>{quoteConfig.note}</span></div>
               <div className="card"><span className="k">Alternate posture</span><span>{alternateScenario.posture} remains available at ${alternateScenario.pricePerUnitUsd.toFixed(2)} / unit with a {alternateScenario.leadTimeDays}-day commitment.</span></div>
+            </div>
+
+            <div className="deposit-callout">
+              <div>
+                <div className="deposit-label">Required deposit to start engagement</div>
+                <div className="deposit-value">${depositAmountUsd.toLocaleString()}</div>
+                <div className="deposit-copy">
+                  Derived downstream as {orderSummary.depositRatePct}% of the cost-of-goods/services basis (${orderSummary.costBasisUsd.toLocaleString()}). This does not change the quoted price.
+                </div>
+              </div>
+              <div className="deposit-audit-note">
+                <strong>Audit note</strong>
+                <span>Deposit is excluded from manufacturing cost, normalization, optimization inputs, gross profit, gross margin, and canonical optimized base price.</span>
+              </div>
             </div>
 
             <div className="actions">

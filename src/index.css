@@ -399,6 +399,58 @@ h1 { margin: 0 0 8px; font-size: 34px; line-height: 1.15; font-weight: 800; lett
   font-size: 14px;
   line-height: 1.55;
 }
+.message-preview-card {
+  border: 1px solid #dbe7ff;
+  border-radius: 10px;
+  background: linear-gradient(180deg, #f7faff 0%, #ffffff 100%);
+  padding: 16px;
+}
+.message-preview-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 12px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--brandMsg);
+}
+.message-preview-body {
+  display: grid;
+  gap: 10px;
+}
+.message-preview-body p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.6;
+  color: #334155;
+}
+.missing-info-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 12px;
+}
+.missing-info-card {
+  border: 1px solid #f5dfb5;
+  border-radius: 10px;
+  background: #fffdf8;
+  padding: 14px;
+}
+.missing-info-card strong {
+  display: block;
+  margin-bottom: 8px;
+  font-size: 14px;
+}
+.missing-info-card p {
+  margin: 0 0 10px;
+  font-size: 13px;
+  line-height: 1.55;
+  color: #4b5563;
+}
+.missing-info-action {
+  font-size: 12px;
+  font-weight: 700;
+  color: #9a3412;
+}
 .capture-review-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -522,6 +574,54 @@ h1 { margin: 0 0 8px; font-size: 34px; line-height: 1.15; font-weight: 800; lett
 .quote-price { font-size: 42px; font-weight: 800; }
 .sub { color: var(--muted); font-size: 14px; }
 .quote-grid { margin-top: 12px; }
+.deposit-callout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(260px, 0.75fr);
+  gap: 16px;
+  margin-top: 16px;
+  border: 1px solid #dbe7ff;
+  border-radius: 12px;
+  background: linear-gradient(180deg, #f7faff 0%, #ffffff 100%);
+  padding: 16px;
+}
+.deposit-label {
+  margin-bottom: 6px;
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: .05em;
+}
+.deposit-value {
+  font-size: 32px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  margin-bottom: 8px;
+}
+.deposit-copy {
+  color: #4b5563;
+  font-size: 14px;
+  line-height: 1.6;
+}
+.deposit-audit-note {
+  display: grid;
+  gap: 8px;
+  align-content: start;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: white;
+  padding: 14px;
+  font-size: 13px;
+  line-height: 1.55;
+  color: #475467;
+}
+.deposit-audit-note strong {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--brandMsg);
+  text-transform: uppercase;
+  letter-spacing: .05em;
+}
 
 .workspace-layout { grid-template-columns: minmax(0, 1.55fr) 340px; }
 .recommendation-layout {
@@ -1030,4 +1130,5 @@ h1 { margin: 0 0 8px; font-size: 34px; line-height: 1.15; font-weight: 800; lett
   }
   .quote-head { display: block; }
   .quote-price { margin-top: 10px; }
+  .deposit-callout { grid-template-columns: 1fr; }
 }

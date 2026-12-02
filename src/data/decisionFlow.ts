@@ -9,6 +9,8 @@ export const orderSummary = {
   destination: 'Atlanta, GA',
   requiredDeliveryDate: '2026-07-08',
   targetMarginPct: 50,
+  costBasisUsd: 93200,
+  depositRatePct: 8,
   material: '6061 aluminum',
   finish: 'Black anodize',
   packaging: 'Reseller-label-ready',
